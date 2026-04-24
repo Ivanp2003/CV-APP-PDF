@@ -1,7 +1,15 @@
 import { useRouter } from "expo-router";
 import React from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { useCVContext } from "../context/CVContext";
+// Importar el hook personalizado para exportar PDF
+import { usePDFExporter } from "../components/PDFExporter";
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -9,13 +17,20 @@ export default function HomeScreen() {
 
   console.log("CV Data cargado:", cvData); // Para debugging
 
+  // Inicializar el hook para exportar PDF
+  const { exportToPDF } = usePDFExporter(cvData);
+
   const isPersonalInfoComplete =
     cvData.personalInfo.fullName && cvData.personalInfo.email;
   const hasExperience = cvData.experiences.length > 0;
   const hasEducation = cvData.education.length > 0;
+  const hasSkills = cvData.skills.length > 0;
 
   return (
-    <View style={styles.container}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.contentContainer}
+    >
       <Text style={styles.title}>Crea tu CV Profesional</Text>
 
       <View style={styles.section}>
@@ -61,23 +76,45 @@ export default function HomeScreen() {
         </TouchableOpacity>
       </View>
 
-      <View style={{ marginTop: 30 }}>
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>4. Habilidades</Text>
+        <Text style={styles.status}>
+          {hasSkills ? `✓ ${cvData.skills.length} agregada(s)` : "Pendiente"}
+        </Text>
         <TouchableOpacity
           style={styles.button}
-          onPress={() => router.push("/preview")}
+          onPress={() => router.push("/skills")}
         >
-          <Text style={styles.buttonText}>Ver Vista Previa del CV</Text>
+          <Text style={styles.buttonText}>Agregar</Text>
         </TouchableOpacity>
       </View>
-    </View>
+
+      <View style={{ marginTop: 30 }}>
+        <TouchableOpacity
+          style={styles.bigButton}
+          onPress={() => router.push("/preview")}
+        >
+          <Text style={styles.bigButtonText}>Ver Vista Previa del CV</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Botón para exportar CV a PDF */}
+      <View style={{ marginTop: 15 }}>
+        <TouchableOpacity style={styles.exportButton} onPress={exportToPDF}>
+          <Text style={styles.exportButtonText}>📄 Exportar CV a PDF</Text>
+        </TouchableOpacity>
+      </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    padding: 20,
     backgroundColor: "#f5f5f5",
+  },
+  contentContainer: {
+    padding: 20,
   },
   title: {
     fontSize: 24,
@@ -108,6 +145,31 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   buttonText: {
+    color: "#fff",
+    fontSize: 16,
+    textAlign: "center",
+    fontWeight: "600",
+  },
+  bigButton: {
+    backgroundColor: "#0A2A4A",
+    padding: 16,
+    borderRadius: 8,
+  },
+  bigButtonText: {
+    color: "#fff",
+    fontSize: 16,
+    textAlign: "center",
+    fontWeight: "600",
+  },
+  // Estilos para el botón de exportar PDF
+  exportButton: {
+    backgroundColor: "#27ae60",
+    padding: 16,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#229954",
+  },
+  exportButtonText: {
     color: "#fff",
     fontSize: 16,
     textAlign: "center",

@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import React from "react";
-import { Controller, useForm } from "react-hook-form";
+import { useForm } from "@tanstack/react-form";
 import {
     Alert,
     ScrollView,
@@ -9,230 +9,222 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
-import { DatePickerField } from "../components/DatePickerField"; // CAMBIO: Importamos DatePicker
 import { InputField } from "../components/InputField";
 import { NavigationButton } from "../components/NavigationButton";
 import { useCVContext } from "../context/CVContext";
 import { Education } from "../types/cv.types";
 
-// CAMBIO: Tipo para el formulario con manejo de fechas
-type EducationFormData = Omit<Education, "id"> & {
-  graduationDate?: Date; // Para el DatePicker
-};
+// Tipo para el formulario
+type EducationFormData = Omit<Education, "id">;
 
 export default function EducationScreen() {
   const router = useRouter();
   const { cvData, addEducation, deleteEducation } = useCVContext();
 
-  // CAMBIO: Configuración de React Hook Forms con validación en tiempo real
-  const {
-    control,
-    handleSubmit,
-    formState: { errors, isValid },
-    reset,
-    setValue,
-    watch,
-  } = useForm<EducationFormData>({
-    mode: "onChange", // Validación en tiempo real mientras el usuario escribe
+  // Implementación con TanStack Forms
+  const form = useForm({
     defaultValues: {
       institution: "",
       degree: "",
       field: "",
       graduationYear: "",
+    } as EducationFormData,
+    onSubmit: async ({ value }: { value: EducationFormData }) => {
+      const newEducation: Education = {
+        id: Date.now().toString(),
+        institution: value.institution,
+        degree: value.degree,
+        field: value.field,
+        graduationYear: value.graduationYear,
+      };
+
+      addEducation(newEducation);
+      Alert.alert("Éxito", "Educación agregada correctamente");
+      form.reset();
     },
   });
 
-  // CAMBIO: Validación para que campos de texto no contengan números
-  const validateNoNumbers = (text: string) => {
-    const hasNumbers = /\d/.test(text);
-    return !hasNumbers || "Este campo no debe contener números";
+  // Validación personalizada para año de graduación
+  const validateGraduationYear = (value: string) => {
+    if (!value) return undefined; // El año es opcional
+    const currentYear = new Date().getFullYear();
+    const year = parseInt(value);
+    
+    if (isNaN(year)) return "El año debe ser un número válido";
+    if (year < 1950) return "El año debe ser posterior a 1950";
+    if (year > currentYear + 5) return "El año no puede ser tan futuro";
+    return undefined;
   };
 
-  // CAMBIO: Validación para área de estudio (permite números pero valida formato)
-  const validateFieldOfStudy = (field: string) => {
-    if (!field) return true; // El área de estudio es opcional
-    // Permitimos números (ej: "Ingeniería 2020") pero validamos que tenga letras
-    const hasLetters = /[a-zA-Z]/.test(field);
-    return hasLetters || "El área de estudio debe contener al menos una letra";
-  };
-
-  // CAMBIO: Manejador para agregar educación con conversión de fecha
-  const handleAdd = (data: EducationFormData) => {
-    if (!data.institution || !data.degree) {
-      Alert.alert("Error", "Por favor completa al menos institución y título");
-      return;
-    }
-
-    const newEducation: Education = {
-      id: Date.now().toString(),
-      institution: data.institution,
-      degree: data.degree,
-      field: data.field,
-      graduationYear: data.graduationDate
-        ? data.graduationDate.getFullYear().toString()
-        : data.graduationYear,
-    };
-
-    addEducation(newEducation);
-
-    // Limpiar formulario
-    reset({
-      institution: "",
-      degree: "",
-      field: "",
-      graduationYear: "",
-      graduationDate: undefined,
-    });
-
-    Alert.alert("Éxito", "Educación agregada correctamente");
-  };
-
-  const handleDelete = (id: string) => {
-    Alert.alert("Confirmar", "¿Estás seguro de eliminar esta educación?", [
-      { text: "Cancelar", style: "cancel" },
-      {
-        text: "Eliminar",
-        style: "destructive",
-        onPress: () => deleteEducation(id),
-      },
-    ]);
+  const handleDeleteEducation = (id: string) => {
+    Alert.alert(
+      "Confirmar",
+      "¿Estás seguro de que deseas eliminar esta educación?",
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Eliminar",
+          style: "destructive",
+          onPress: () => deleteEducation(id),
+        },
+      ]
+    );
   };
 
   return (
     <ScrollView style={styles.container}>
       <View style={styles.content}>
-        <Text style={styles.sectionTitle}>Agregar Nueva Educación</Text>
+        <Text style={styles.title}>Agregar Educación</Text>
 
-        {/* CAMBIO: Campo de institución con validación en tiempo real */}
-        <Controller
-          control={control}
+        {/* Campo de institución con validación */}
+        <form.Field
           name="institution"
-          rules={{
-            required: "La institución es obligatoria",
-            minLength: {
-              value: 3,
-              message: "La institución debe tener al menos 3 caracteres",
-            },
-            validate: validateNoNumbers, // CAMBIO: Validación para evitar números
+          validators={{
+            onChange: ({ value }) => 
+              !value ? "La institución es obligatoria" 
+              : value.length < 2 ? "La institución debe tener al menos 2 caracteres"
+              : undefined,
           }}
-          render={({ field: { onChange, onBlur, value } }) => (
+        >
+          {(field) => (
             <InputField
-              label="Institución *"
-              placeholder="Nombre de la universidad/institución"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              error={errors.institution?.message}
-              showError={!!errors.institution}
+              label="Institución Educativa *"
+              placeholder="Ej: Universidad Central"
+              value={field.state.value}
+              onChangeText={(text) => field.handleChange(text)}
+              onBlur={() => field.handleBlur()}
+              error={field.state.meta.errors[0]}
+              showError={!!field.state.meta.errors.length}
             />
           )}
-        />
+        </form.Field>
 
-        {/* CAMBIO: Campo de título con validación en tiempo real */}
-        <Controller
-          control={control}
+        {/* Campo de grado/título con validación */}
+        <form.Field
           name="degree"
-          rules={{
-            required: "El título/grado es obligatorio",
-            minLength: {
-              value: 2,
-              message: "El título debe tener al menos 2 caracteres",
-            },
-            validate: validateNoNumbers, // CAMBIO: Validación para evitar números
+          validators={{
+            onChange: ({ value }) => 
+              !value ? "El grado es obligatorio" 
+              : value.length < 2 ? "El grado debe tener al menos 2 caracteres"
+              : undefined,
           }}
-          render={({ field: { onChange, onBlur, value } }) => (
+        >
+          {(field) => (
             <InputField
-              label="Título/Grado *"
-              placeholder="Ej: Licenciatura, Maestría"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              error={errors.degree?.message}
-              showError={!!errors.degree}
-            />
-          )}
-        />
-
-        {/* CAMBIO: Campo de área de estudio con validación en tiempo real */}
-        <Controller
-          control={control}
-          name="field"
-          rules={{
-            minLength: {
-              value: 3,
-              message: "El área de estudio debe tener al menos 3 caracteres",
-            },
-            validate: validateFieldOfStudy, // CAMBIO: Validación para formato de área de estudio
-          }}
-          render={({ field: { onChange, onBlur, value } }) => (
-            <InputField
-              label="Área de Estudio"
+              label="Grado/Título *"
               placeholder="Ej: Ingeniería en Sistemas"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              error={errors.field?.message}
-              showError={!!errors.field}
+              value={field.state.value}
+              onChangeText={(text) => field.handleChange(text)}
+              onBlur={() => field.handleBlur()}
+              error={field.state.meta.errors[0]}
+              showError={!!field.state.meta.errors.length}
             />
           )}
-        />
+        </form.Field>
 
-        {/* CAMBIO: Campo de año de graduación con DatePicker */}
-        <Controller
-          control={control}
-          name="graduationDate"
-          rules={{
-            required: "El año de graduación es obligatorio",
+        {/* Campo de campo de estudio */}
+        <form.Field
+          name="field"
+          validators={{
+            onChange: ({ value }) => 
+              value && value.length < 2 ? "El campo debe tener al menos 2 caracteres"
+              : undefined,
           }}
-          render={({ field: { onChange, value } }) => (
-            <DatePickerField
-              label="Año de Graduación *"
-              value={value}
-              onChange={onChange}
-              error={errors.graduationDate?.message}
-              showError={!!errors.graduationDate}
-              placeholder="Seleccionar año"
-              testID="year-picker"
-              mode="date"
+        >
+          {(field) => (
+            <InputField
+              label="Campo de Estudio"
+              placeholder="Ej: Ciencias de la Computación"
+              value={field.state.value}
+              onChangeText={(text) => field.handleChange(text)}
+              onBlur={() => field.handleBlur()}
+              error={field.state.meta.errors[0]}
+              showError={!!field.state.meta.errors.length}
             />
           )}
-        />
+        </form.Field>
 
-        {/* CAMBIO: Botón de agregar deshabilitado si el formulario no es válido */}
-        <NavigationButton
-          title="Agregar Educación"
-          onPress={handleSubmit(handleAdd)}
-          disabled={!isValid}
-        />
+        {/* Campo de año de graduación con validación */}
+        <form.Field
+          name="graduationYear"
+          validators={{
+            onChange: ({ value }) => validateGraduationYear(value),
+            onChangeAsync: async ({ value }) => {
+              if (!value) return undefined;
+              await new Promise((resolve) => setTimeout(resolve, 300));
+              return validateGraduationYear(value);
+            }
+          }}
+        >
+          {(field) => (
+            <InputField
+              label="Año de Graduación"
+              placeholder="Ej: 2023"
+              value={field.state.value}
+              onChangeText={(text) => field.handleChange(text)}
+              onBlur={() => field.handleBlur()}
+              keyboardType="numeric"
+              maxLength={4}
+              error={field.state.meta.errors[0]}
+              showError={!!field.state.meta.errors.length}
+            />
+          )}
+        </form.Field>
 
-        {cvData.education.length > 0 && (
-          <>
-            <Text style={styles.listTitle}>Educación Agregada</Text>
-            {cvData.education.map((edu) => (
-              <View key={edu.id} style={styles.card}>
-                <View style={styles.cardContent}>
-                  <Text style={styles.cardTitle}>{edu.degree}</Text>
-                  <Text style={styles.cardSubtitle}>{edu.field}</Text>
-                  <Text style={styles.cardInstitution}>{edu.institution}</Text>
-                  <Text style={styles.cardDate}>{edu.graduationYear}</Text>
-                </View>
-                <TouchableOpacity
-                  style={styles.deleteButton}
-                  onPress={() => handleDelete(edu.id)}
-                >
-                  <Text style={styles.deleteButtonText}>✕</Text>
-                </TouchableOpacity>
-              </View>
-            ))}
-          </>
-        )}
+        {/* Botón de guardar con validación del formulario */}
+        <form.Subscribe
+          selector={(state) => [state.canSubmit, state.isSubmitting]}
+        >
+          {([canSubmit, isSubmitting]) => (
+            <NavigationButton
+              title={isSubmitting ? "Guardando..." : "Agregar Educación"}
+              onPress={() => form.handleSubmit()}
+              disabled={!canSubmit || isSubmitting}
+            />
+          )}
+        </form.Subscribe>
 
         <NavigationButton
           title="Volver"
           onPress={() => router.back()}
           variant="secondary"
-          style={{ marginTop: 16 }}
         />
+
+        {/* Lista de educación existente */}
+        <View style={styles.listSection}>
+          <Text style={styles.sectionTitle}>
+            Educación Agregada ({cvData.education.length})
+          </Text>
+
+          {cvData.education.length === 0 ? (
+            <Text style={styles.emptyText}>
+              No hay educación agregada aún
+            </Text>
+          ) : (
+            cvData.education.map((edu) => (
+              <View key={edu.id} style={styles.educationItem}>
+                <View style={styles.educationInfo}>
+                  <Text style={styles.degree}>{edu.degree}</Text>
+                  <Text style={styles.institution}>{edu.institution}</Text>
+                  {edu.field && (
+                    <Text style={styles.field}>{edu.field}</Text>
+                  )}
+                  {edu.graduationYear && (
+                    <Text style={styles.year}>
+                      Graduado: {edu.graduationYear}
+                    </Text>
+                  )}
+                </View>
+                <TouchableOpacity
+                  style={styles.deleteButton}
+                  onPress={() => handleDeleteEducation(edu.id)}
+                >
+                  <Text style={styles.deleteButtonText}>Eliminar</Text>
+                </TouchableOpacity>
+              </View>
+            ))
+          )}
+        </View>
       </View>
     </ScrollView>
   );
@@ -246,65 +238,71 @@ const styles = StyleSheet.create({
   content: {
     padding: 20,
   },
-  sectionTitle: {
-    fontSize: 20,
+  title: {
+    fontSize: 24,
     fontWeight: "bold",
+    marginBottom: 20,
     color: "#2c3e50",
-    marginBottom: 16,
+    textAlign: "center",
   },
-  listTitle: {
+  listSection: {
+    marginTop: 30,
+  },
+  sectionTitle: {
     fontSize: 18,
     fontWeight: "600",
     color: "#2c3e50",
-    marginTop: 24,
-    marginBottom: 12,
+    marginBottom: 16,
   },
-  card: {
+  emptyText: {
+    textAlign: "center",
+    color: "#666",
+    fontStyle: "italic",
+    padding: 20,
+  },
+  educationItem: {
     backgroundColor: "#fff",
-    borderRadius: 8,
     padding: 16,
+    borderRadius: 8,
     marginBottom: 12,
     flexDirection: "row",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
+    justifyContent: "space-between",
+    alignItems: "flex-start",
   },
-  cardContent: {
+  educationInfo: {
     flex: 1,
   },
-  cardTitle: {
+  degree: {
     fontSize: 16,
     fontWeight: "600",
     color: "#2c3e50",
     marginBottom: 4,
   },
-  cardSubtitle: {
+  institution: {
     fontSize: 14,
     color: "#7f8c8d",
     marginBottom: 4,
   },
-  cardInstitution: {
-    fontSize: 14,
-    color: "#95a5a6",
-    marginBottom: 2,
+  field: {
+    fontSize: 13,
+    color: "#34495e",
+    marginBottom: 4,
+    fontStyle: "italic",
   },
-  cardDate: {
+  year: {
     fontSize: 12,
     color: "#95a5a6",
+    fontWeight: "500",
   },
   deleteButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: "#e74c3c",
-    justifyContent: "center",
-    alignItems: "center",
+    backgroundColor: "#dc3545",
+    padding: 8,
+    borderRadius: 6,
+    marginLeft: 12,
   },
   deleteButtonText: {
     color: "#fff",
-    fontSize: 18,
-    fontWeight: "bold",
+    fontSize: 12,
+    fontWeight: "600",
   },
 });

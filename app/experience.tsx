@@ -1,275 +1,312 @@
+import { useForm } from "@tanstack/react-form";
 import { useRouter } from "expo-router";
 import React from "react";
-import { Controller, useForm } from "react-hook-form";
 import {
-    Alert,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  Alert,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
-import { DatePickerField } from "../components/DatePickerField";
 import { InputField } from "../components/InputField";
 import { NavigationButton } from "../components/NavigationButton";
 import { useCVContext } from "../context/CVContext";
 import { Experience } from "../types/cv.types";
 
-// Tipo para el formulario con manejo de fechas
-type ExperienceFormData = Omit<Experience, "id"> & {
-  startDate?: Date; // Para el DatePicker
-  endDate?: Date; // Para el DatePicker
+// Tipo para el formulario con fechas como strings (para ingreso por teclado)
+type ExperienceFormData = {
+  company: string;
+  position: string;
+  startDate: string; // Formato YYYY-MM-DD
+  endDate: string; // Formato YYYY-MM-DD
+  description: string;
 };
 
 export default function ExperienceScreen() {
   const router = useRouter();
   const { cvData, addExperience, deleteExperience } = useCVContext();
 
-  // Configuración de React Hook Forms con validación en tiempo real
-  const {
-    control,
-    handleSubmit,
-    formState: { errors, isValid },
-    reset,
-    setValue,
-    watch,
-  } = useForm<ExperienceFormData>({
-    mode: "onChange", // Validación en tiempo real mientras el usuario escribe
+  // Implementación con TanStack Forms
+  const form = useForm({
     defaultValues: {
       company: "",
       position: "",
-      startDate: undefined,
-      endDate: undefined,
+      startDate: "",
+      endDate: "",
       description: "",
+    },
+    onSubmit: async ({ value }: { value: ExperienceFormData }) => {
+      const newExperience: Experience = {
+        id: Date.now().toString(),
+        company: value.company,
+        position: value.position,
+        startDate: value.startDate,
+        endDate: value.endDate,
+        description: value.description,
+      };
+
+      addExperience(newExperience);
+      Alert.alert("Éxito", "Experiencia agregada correctamente");
+      form.reset();
     },
   });
 
-  // Validación personalizada para fechas
-  const validateDateRange = (endDate?: Date) => {
-    const startDate = watch("startDate");
-    if (!startDate || !endDate) return true; // Si no hay fechas, es válido
-    return (
-      endDate >= startDate ||
-      "La fecha de fin no puede ser anterior a la fecha de inicio"
+  const handleDeleteExperience = (id: string) => {
+    Alert.alert(
+      "Confirmar",
+      "¿Estás seguro de que deseas eliminar esta experiencia?",
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Eliminar",
+          style: "destructive",
+          onPress: () => deleteExperience(id),
+        },
+      ],
     );
   };
 
-  // CAMBIO: Validación para que campos de texto no contengan números
-  const validateNoNumbers = (text: string) => {
-    const hasNumbers = /\d/.test(text);
-    return !hasNumbers || "Este campo no debe contener números";
+  // Validación personalizada para fechas en formato YYYY-MM-DD
+  const validateDateFormat = (value: string) => {
+    if (!value) return undefined; // Las fechas son opcionales
+
+    // Verificar formato YYYY-MM-DD
+    const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+    if (!dateRegex.test(value)) {
+      return "El formato debe ser YYYY-MM-DD (ej: 2023-12-31)";
+    }
+
+    // Verificar que sea una fecha válida
+    const date = new Date(value);
+    const [year, month, day] = value.split("-").map(Number);
+
+    if (isNaN(date.getTime())) {
+      return "La fecha no es válida";
+    }
+
+    // Verificar rangos lógicos
+    if (year < 1950) return "El año debe ser 1950 o posterior";
+    if (year > new Date().getFullYear() + 5)
+      return "El año no puede ser tan futuro";
+    if (month < 1 || month > 12) return "El mes debe estar entre 01 y 12";
+    if (day < 1 || day > 31) return "El día debe estar entre 01 y 31";
+
+    return undefined;
   };
 
-  // CAMBIO: Validación para empresa (permite números pero valida formato)
-  const validateCompany = (company: string) => {
-    // Permitimos números (ej: "Apple Inc.", "Microsoft 2023") pero validamos que tenga letras
-    const hasLetters = /[a-zA-Z]/.test(company);
-    return hasLetters || "La empresa debe contener al menos una letra";
+  const validateDateRange = (startDate: string, endDate: string) => {
+    if (!startDate || !endDate) return undefined; // Si no hay fechas, es válido
+
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+      return undefined; // Dejamos que la validación individual maneje los formatos
+    }
+
+    return end >= start
+      ? undefined
+      : "La fecha de fin debe ser posterior o igual a la fecha de inicio";
   };
 
-  // CAMBIO: Manejador para agregar experiencia con conversión de fechas
-  const handleAdd = (data: ExperienceFormData) => {
-    const newExperience: Experience = {
-      id: Date.now().toString(),
-      company: data.company,
-      position: data.position,
-      startDate: data.startDate
-        ? data.startDate.toLocaleDateString("es-ES", {
-            year: "numeric",
-            month: "long",
-          })
-        : "",
-      endDate: data.endDate
-        ? data.endDate.toLocaleDateString("es-ES", {
-            year: "numeric",
-            month: "long",
-          })
-        : "",
-      description: data.description,
-    };
+  // Función para formatear fecha automáticamente mientras el usuario escribe
+  const formatDateInput = (text: string): string => {
+    // Eliminar caracteres no numéricos
+    const numbers = text.replace(/\D/g, "");
 
-    addExperience(newExperience);
-
-    // Limpiar formulario
-    reset({
-      company: "",
-      position: "",
-      startDate: undefined,
-      endDate: undefined,
-      description: "",
-    });
-
-    Alert.alert("Éxito", "Experiencia agregada correctamente");
-  };
-
-  const handleDelete = (id: string) => {
-    Alert.alert("Confirmar", "¿Estás seguro de eliminar esta experiencia?", [
-      { text: "Cancelar", style: "cancel" },
-      {
-        text: "Eliminar",
-        style: "destructive",
-        onPress: () => deleteExperience(id),
-      },
-    ]);
+    // Formatear como YYYY-MM-DD
+    if (numbers.length <= 4) {
+      return numbers;
+    } else if (numbers.length <= 6) {
+      return `${numbers.slice(0, 4)}-${numbers.slice(4)}`;
+    } else {
+      return `${numbers.slice(0, 4)}-${numbers.slice(4, 6)}-${numbers.slice(6, 8)}`;
+    }
   };
 
   return (
     <ScrollView style={styles.container}>
       <View style={styles.content}>
-        <Text style={styles.sectionTitle}>Agregar Nueva Experiencia</Text>
+        <Text style={styles.title}>Agregar Experiencia Laboral</Text>
 
-        {/* CAMBIO: Campo de empresa con validación en tiempo real */}
-        <Controller
-          control={control}
+        {/* Campo de empresa con validación */}
+        <form.Field
           name="company"
-          rules={{
-            required: "La empresa es obligatoria",
-            minLength: {
-              value: 2,
-              message: "La empresa debe tener al menos 2 caracteres",
-            },
-            validate: validateCompany, // CAMBIO: Validación para formato de empresa
+          validators={{
+            onChange: ({ value }) =>
+              !value
+                ? "La empresa es obligatoria"
+                : value.length < 2
+                  ? "La empresa debe tener al menos 2 caracteres"
+                  : undefined,
           }}
-          render={({ field: { onChange, onBlur, value } }) => (
+        >
+          {(field) => (
             <InputField
               label="Empresa *"
               placeholder="Nombre de la empresa"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              error={errors.company?.message}
-              showError={!!errors.company}
+              value={field.state.value}
+              onChangeText={(text) => field.handleChange(text)}
+              onBlur={() => field.handleBlur()}
+              error={field.state.meta.errors[0]}
+              showError={!!field.state.meta.errors.length}
             />
           )}
-        />
+        </form.Field>
 
-        {/* CAMBIO: Campo de cargo con validación en tiempo real */}
-        <Controller
-          control={control}
+        {/* Campo de posición con validación */}
+        <form.Field
           name="position"
-          rules={{
-            required: "El cargo es obligatorio",
-            minLength: {
-              value: 2,
-              message: "El cargo debe tener al menos 2 caracteres",
-            },
-            validate: validateNoNumbers, // CAMBIO: Validación para evitar números
+          validators={{
+            onChange: ({ value }) =>
+              !value
+                ? "El puesto es obligatorio"
+                : value.length < 2
+                  ? "El puesto debe tener al menos 2 caracteres"
+                  : undefined,
           }}
-          render={({ field: { onChange, onBlur, value } }) => (
+        >
+          {(field) => (
             <InputField
-              label="Cargo *"
-              placeholder="Tu posición"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              error={errors.position?.message}
-              showError={!!errors.position}
+              label="Puesto *"
+              placeholder="Ej: Desarrollador Senior"
+              value={field.state.value}
+              onChangeText={(text) => field.handleChange(text)}
+              onBlur={() => field.handleBlur()}
+              error={field.state.meta.errors[0]}
+              showError={!!field.state.meta.errors.length}
             />
           )}
-        />
+        </form.Field>
 
-        {/* CAMBIO: Campo de fecha de inicio con DatePicker */}
-        <Controller
-          control={control}
+        {/* Campo de fecha de inicio */}
+        <form.Field
           name="startDate"
-          rules={{
-            required: "La fecha de inicio es obligatoria",
+          validators={{
+            onChange: ({ value }) => validateDateFormat(value),
           }}
-          render={({ field: { onChange, value } }) => (
-            <DatePickerField
-              label="Fecha de Inicio *"
-              value={value}
-              onChange={onChange}
-              error={errors.startDate?.message}
-              showError={!!errors.startDate}
-              placeholder="Seleccionar fecha de inicio"
-              mode="date"
+        >
+          {(field) => (
+            <InputField
+              label="Fecha de inicio"
+              placeholder="YYYY-MM-DD"
+              value={field.state.value}
+              onChangeText={(text) => field.handleChange(formatDateInput(text))}
+              onBlur={() => field.handleBlur()}
+              keyboardType="numeric"
+              maxLength={10}
+              error={field.state.meta.errors[0]}
+              showError={!!field.state.meta.errors.length}
             />
           )}
-        />
+        </form.Field>
 
-        {/* CAMBIO: Campo de fecha de fin con DatePicker */}
-        <Controller
-          control={control}
+        {/* Campo de fecha de fin */}
+        <form.Field
           name="endDate"
-          rules={{
-            validate: validateDateRange,
-          }}
-          render={({ field: { onChange, value } }) => (
-            <DatePickerField
-              label="Fecha de Fin"
-              value={value}
-              onChange={onChange}
-              error={errors.endDate?.message}
-              showError={!!errors.endDate}
-              placeholder="Seleccionar fecha de fin (opcional)"
-              mode="date"
-            />
-          )}
-        />
-
-        {/* CAMBIO: Campo de descripción con validación en tiempo real */}
-        <Controller
-          control={control}
-          name="description"
-          rules={{
-            maxLength: {
-              value: 500,
-              message: "La descripción no puede exceder 500 caracteres",
+          validators={{
+            onChange: ({ value }) => {
+              const startDate = form.getFieldValue("startDate");
+              return (
+                validateDateFormat(value) || validateDateRange(startDate, value)
+              );
             },
           }}
-          render={({ field: { onChange, onBlur, value } }) => (
+        >
+          {(field) => (
+            <InputField
+              label="Fecha de fin"
+              placeholder="YYYY-MM-DD"
+              value={field.state.value}
+              onChangeText={(text) => field.handleChange(formatDateInput(text))}
+              onBlur={() => field.handleBlur()}
+              keyboardType="numeric"
+              maxLength={10}
+              error={field.state.meta.errors[0]}
+              showError={!!field.state.meta.errors.length}
+            />
+          )}
+        </form.Field>
+
+        {/* Campo de descripción con validación */}
+        <form.Field
+          name="description"
+          validators={{
+            onChange: ({ value }) =>
+              value && value.length > 1000
+                ? "La descripción no puede exceder 1000 caracteres"
+                : undefined,
+          }}
+        >
+          {(field) => (
             <InputField
               label="Descripción"
               placeholder="Describe tus responsabilidades y logros..."
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
+              value={field.state.value}
+              onChangeText={(text) => field.handleChange(text)}
+              onBlur={() => field.handleBlur()}
               multiline
               numberOfLines={4}
               style={{ height: 100, textAlignVertical: "top" }}
-              error={errors.description?.message}
-              showError={!!errors.description}
+              error={field.state.meta.errors[0]}
+              showError={!!field.state.meta.errors.length}
             />
           )}
-        />
+        </form.Field>
 
-        {/* CAMBIO: Botón de agregar deshabilitado si el formulario no es válido */}
-        <NavigationButton
-          title="Agregar Experiencia"
-          onPress={handleSubmit(handleAdd)}
-          disabled={!isValid}
-        />
-
-        {cvData.experiences.length > 0 && (
-          <>
-            <Text style={styles.listTitle}>Experiencias Agregadas</Text>
-            {cvData.experiences.map((exp) => (
-              <View key={exp.id} style={styles.card}>
-                <View style={styles.cardContent}>
-                  <Text style={styles.cardTitle}>{exp.position}</Text>
-                  <Text style={styles.cardSubtitle}>{exp.company}</Text>
-                  <Text style={styles.cardDate}>
-                    {exp.startDate} - {exp.endDate || "Actual"}
-                  </Text>
-                </View>
-                <TouchableOpacity
-                  style={styles.deleteButton}
-                  onPress={() => handleDelete(exp.id)}
-                >
-                  <Text style={styles.deleteButtonText}>✕</Text>
-                </TouchableOpacity>
-              </View>
-            ))}
-          </>
-        )}
+        {/* Botón de guardar con validación del formulario */}
+        <form.Subscribe
+          selector={(state) => [state.canSubmit, state.isSubmitting]}
+        >
+          {([canSubmit, isSubmitting]) => (
+            <NavigationButton
+              title={isSubmitting ? "Guardando..." : "Agregar Experiencia"}
+              onPress={() => form.handleSubmit()}
+              disabled={!canSubmit || isSubmitting}
+            />
+          )}
+        </form.Subscribe>
 
         <NavigationButton
           title="Volver"
           onPress={() => router.back()}
           variant="secondary"
-          style={{ marginTop: 16 }}
         />
+
+        {/* Lista de experiencias existentes */}
+        <View style={styles.listSection}>
+          <Text style={styles.sectionTitle}>
+            Experiencias Agregadas ({cvData.experiences.length})
+          </Text>
+
+          {cvData.experiences.length === 0 ? (
+            <Text style={styles.emptyText}>
+              No hay experiencias agregadas aún
+            </Text>
+          ) : (
+            cvData.experiences.map((exp) => (
+              <View key={exp.id} style={styles.experienceItem}>
+                <View style={styles.experienceInfo}>
+                  <Text style={styles.position}>{exp.position}</Text>
+                  <Text style={styles.company}>{exp.company}</Text>
+                  <Text style={styles.date}>
+                    {exp.startDate} - {exp.endDate || "Actual"}
+                  </Text>
+                  {exp.description && (
+                    <Text style={styles.description}>{exp.description}</Text>
+                  )}
+                </View>
+                <TouchableOpacity
+                  style={styles.deleteButton}
+                  onPress={() => handleDeleteExperience(exp.id)}
+                >
+                  <Text style={styles.deleteButtonText}>Eliminar</Text>
+                </TouchableOpacity>
+              </View>
+            ))
+          )}
+        </View>
       </View>
     </ScrollView>
   );
@@ -283,60 +320,85 @@ const styles = StyleSheet.create({
   content: {
     padding: 20,
   },
-  sectionTitle: {
-    fontSize: 20,
+  title: {
+    fontSize: 24,
     fontWeight: "bold",
+    marginBottom: 20,
     color: "#2c3e50",
-    marginBottom: 16,
+    textAlign: "center",
   },
-  listTitle: {
+  listSection: {
+    marginTop: 30,
+  },
+  sectionTitle: {
     fontSize: 18,
     fontWeight: "600",
     color: "#2c3e50",
-    marginTop: 24,
-    marginBottom: 12,
+    marginBottom: 16,
   },
-  card: {
+  emptyText: {
+    textAlign: "center",
+    color: "#666",
+    fontStyle: "italic",
+    padding: 20,
+  },
+  experienceItem: {
     backgroundColor: "#fff",
-    borderRadius: 8,
     padding: 16,
+    borderRadius: 8,
     marginBottom: 12,
     flexDirection: "row",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
+    justifyContent: "space-between",
+    alignItems: "flex-start",
   },
-  cardContent: {
+  experienceInfo: {
     flex: 1,
   },
-  cardTitle: {
+  position: {
     fontSize: 16,
     fontWeight: "600",
     color: "#2c3e50",
     marginBottom: 4,
   },
-  cardSubtitle: {
+  company: {
     fontSize: 14,
     color: "#7f8c8d",
     marginBottom: 4,
   },
-  cardDate: {
+  date: {
     fontSize: 12,
     color: "#95a5a6",
+    fontStyle: "italic",
+    marginBottom: 8,
+  },
+  description: {
+    fontSize: 13,
+    color: "#34495e",
+    lineHeight: 1.4,
   },
   deleteButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: "#e74c3c",
-    justifyContent: "center",
-    alignItems: "center",
+    backgroundColor: "#dc3545",
+    padding: 8,
+    borderRadius: 6,
+    marginLeft: 12,
   },
   deleteButtonText: {
     color: "#fff",
-    fontSize: 18,
-    fontWeight: "bold",
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  disabledSection: {
+    backgroundColor: "#fff",
+    padding: 16,
+    borderRadius: 8,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: "#ddd",
+  },
+  disabledText: {
+    textAlign: "center",
+    color: "#666",
+    fontStyle: "italic",
+    fontSize: 14,
   },
 });

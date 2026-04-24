@@ -20,7 +20,11 @@
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
-      "package": "com.ivannandres.cvcreatorapp"
+      "package": "com.ivannandres.cvcreatorapp",
+      "permissions": [
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_EXTERNAL_STORAGE"
+      ]
     },
     "web": {
       "output": "static",
@@ -49,8 +53,9 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "d7393c0c-049e-490a-aed5-9ef791b446a2"
+        "projectId": "a6c0bc56-0c64-45ee-ae63-671966e1898e"
       }
-    }
+    },
+    "owner": "ivannandres"
   }
 }

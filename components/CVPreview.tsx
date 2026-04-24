@@ -7,7 +7,7 @@ interface CVPreviewProps {
 }
 
 export const CVPreview: React.FC<CVPreviewProps> = ({ cvData }) => {
-  const { personalInfo, experiences, education } = cvData;
+  const { personalInfo, experiences, education, skills } = cvData;
 
   return (
     <ScrollView style={styles.container}>
@@ -76,10 +76,26 @@ export const CVPreview: React.FC<CVPreviewProps> = ({ cvData }) => {
           </View>
         )}
 
+        {/* Habilidades */}
+        {skills.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>HABILIDADES</Text>
+            <View style={styles.skillsContainer}>
+              {skills.map((skill) => (
+                <View key={skill.id} style={styles.skillItem}>
+                  <Text style={styles.skillName}>{skill.name}</Text>
+                  <Text style={styles.skillLevel}>{skill.level}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
         {/* Mensaje si no hay datos */}
         {!personalInfo.fullName &&
           experiences.length === 0 &&
-          education.length === 0 && (
+          education.length === 0 &&
+          skills.length === 0 && (
             <View style={styles.emptyState}>
               <Text style={styles.emptyText}>
                 No hay información para mostrar.{"\n"}
@@ -179,5 +195,31 @@ const styles = StyleSheet.create({
     color: "#95a5a6",
     textAlign: "center",
     lineHeight: 24,
+  },
+  skillsContainer: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  skillItem: {
+    backgroundColor: "#f8f9fa",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#e9ecef",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  skillName: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#2c3e50",
+  },
+  skillLevel: {
+    fontSize: 12,
+    color: "#F52A1F",
+    fontWeight: "500",
   },
 });
